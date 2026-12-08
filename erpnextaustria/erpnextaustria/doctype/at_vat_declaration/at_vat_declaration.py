@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (c) 2018-2021, libracore and contributors
+# Copyright (c) 2018-2026, libracore and contributors
 # For license information, please see license.txt
 
 from __future__ import unicode_literals
@@ -172,55 +172,73 @@ def append_tax(doc, account, debit, credit):
 # note: do not move below functions into the class, otherwise, saving values will be impossible
 @frappe.whitelist()
 def get_view_total(view_name, start_date, end_date, company="%"):
+    if company != "%" and not frappe.db.exists("Company", company):
+        frappe.throw( "Invalid company" )
     # try to fetch total from VAT query
     if frappe.db.exists("AT VAT query", view_name):
         sql_query = ("""SELECT IFNULL(SUM(`s`.`base_grand_total`), 0) AS `total` 
                 FROM ({query}) AS `s` 
-                WHERE `s`.`posting_date` >= '{start_date}' 
-                AND `s`.`posting_date` <= '{end_date}'""".format(
+                WHERE `s`.`posting_date` >= %(start_date)s 
+                AND `s`.`posting_date` <= %(end_date)s""".format(
                 query=frappe.get_value("AT VAT query", view_name, "query"),
-                start_date=start_date, end_date=end_date).replace("{company}", company))        
+            ).replace("{company}", company))        
     else:
         # fallback database view
         """ executes a tax lookup query for a total 
         
         """
-        sql_query = ("""SELECT IFNULL(SUM(`base_grand_total`), 0) AS `total` 
-                FROM `{0}` 
-                WHERE `posting_date` >= '{1}' 
-                AND `posting_date` <= '{2}'""".format(view_name, start_date, end_date))
-    total = frappe.db.sql(sql_query, as_dict=True)
+        sql_query = """SELECT IFNULL(SUM(`base_grand_total`), 0) AS `total` 
+                FROM %(view_name)s
+                WHERE `posting_date` >= %(start_date)s 
+                AND `posting_date` <= %(end_date)s"""
+    total = frappe.db.sql(sql_query, 
+        {
+            'start_date': start_date, 
+            'end_date': end_date,
+            'view_name': view_name
+        },
+        as_dict=True
+    )
     return { 'total': total[0].total }
 
 @frappe.whitelist()
 def get_view_tax(view_name, start_date, end_date, company="%"):
+    if company != "%" and not frappe.db.exists("Company", company):
+        frappe.throw( "Invalid company" )
     # try to fetch total from VAT query
     if frappe.db.exists("AT VAT query", view_name):
         sql_query = ("""SELECT IFNULL(SUM(`s`.`total_taxes_and_charges`), 0) AS `total` 
                 FROM ({query}) AS `s` 
-                WHERE `s`.`posting_date` >= '{start_date}' 
-                AND `s`.`posting_date` <= '{end_date}'""".format(
+                WHERE `s`.`posting_date` >= %(start_date)s 
+                AND `s`.`posting_date` <= %(end_date)s""".format(
                 query=frappe.get_value("AT VAT query", view_name, "query"),
-                start_date=start_date, end_date=end_date).replace("{company}", company))      
+            ).replace("{company}", company))      
     else:
         # fallback database view
         """ executes a tax lookup query for a tax 
         
         """
         sql_query = ("""SELECT IFNULL(SUM(`total_taxes_and_charges`), 0) AS `total` 
-                FROM `{0}` 
-                WHERE `posting_date` >= '{1}' 
-                AND `posting_date` <= '{2}'""".format(view_name, start_date, end_date))
-    total = frappe.db.sql(sql_query, as_dict=True)
+                FROM %(view_name)s 
+                WHERE `posting_date` >= %(start_date)s 
+                AND `posting_date` <= %(end_date)s""")
+    total = frappe.db.sql(sql_query, 
+        {
+            'start_date': start_date, 
+            'end_date': end_date,
+            'view_name': view_name
+        },
+        as_dict=True
+    )
     return { 'total': total[0].total }
   
 @frappe.whitelist()
 def get_tax_rate(taxes_and_charges_template):
     sql_query = ("""SELECT `rate` 
         FROM `tabPurchase Taxes and Charges` 
-        WHERE `parent` = '{0}' 
-        ORDER BY `idx`;""".format(taxes_and_charges_template))
-    result = frappe.db.sql(sql_query, as_dict=True)
+        WHERE `parent` = %(template)s 
+        ORDER BY `idx`;""")
+    result = frappe.db.sql(sql_query, {'template': taxes_and_charges_template}, as_dict=True)
     if result:
         return result[0].rate
     else:
@@ -228,6 +246,8 @@ def get_tax_rate(taxes_and_charges_template):
 
 @frappe.whitelist()
 def download_uva_pdf(uva):
+    if not frappe.has_permission("AT VAT Declaration", uva, "read"):
+        frappe.throw( _("Not permitted"), frappe.PermissionError)
     doc = frappe.get_doc("AT VAT Declaration", uva)
     # generate content
     company_address = get_company_address(doc.company)
@@ -339,10 +359,10 @@ def get_company_address(target_name):
         FROM `tabDynamic Link` 
         LEFT JOIN `tabAddress` ON `tabDynamic Link`.`parent` = `tabAddress`.`name`
         LEFT JOIN `tabCountry` ON `tabAddress`.`country` = `tabCountry`.`name`
-        WHERE `link_doctype` = 'Company' AND `link_name` = '{name}'
+        WHERE `link_doctype` = 'Company' AND `link_name` = %(name)s
         ORDER BY `tabAddress`.`is_primary_address` DESC
-        LIMIT 1;""".format(name=target_name)
+        LIMIT 1;"""
     try:
-        return frappe.db.sql(sql_query, as_dict=True)[0]
+        return frappe.db.sql(sql_query, {'name': target_name}, as_dict=True)[0]
     except:
         return None

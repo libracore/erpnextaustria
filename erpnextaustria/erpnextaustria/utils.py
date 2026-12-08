@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (c) 2018-2024, Fink Zeitsysteme/libracore and contributors
+# Copyright (c) 2018-2026, Fink Zeitsysteme/libracore and contributors
 # For license information, please see license.txt
 #
 # Import exchange rates
@@ -60,8 +60,10 @@ def vat_request(uid, requester_uid=None, timeout=15):
 # Creation of ebInterface invoice file (following ebInterface 5.0)
 #
 # Returns an XML-File for a Sales Invoice
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_ebinterface_xml(sinv, with_details=1):
+    if not frappe.has_permission("Sales Invoice", sinv, "read"):
+        frappe.throw( _("Not permitted"), frappe.PermissionError)
     if True: #try:
         # collect information
         sales_invoice = frappe.get_doc("Sales Invoice", sinv)
@@ -255,17 +257,24 @@ def create_exchange_rate(to_currency, rate, from_currency="EUR"):
         record = None
     return record
 
-@frappe.whitelist()
+@frappe.whitelist(method=["POST"])
 def get_general_ledger_csv(fiscal_year, company):
     fiscal_year_doc = frappe.get_doc("Fiscal Year", fiscal_year)
     transactions = frappe.db.sql("""
         SELECT *
         FROM `tabGL Entry`
-        WHERE `posting_date` BETWEEN "{from_date}" AND "{to_date}"
+        WHERE 
+            `posting_date` BETWEEN %(from_date)s AND %(to_date)s
+            AND `company` = %(company)s
         ORDER BY `posting_date` ASC;
-        """.format(
-            from_date=fiscal_year_doc.year_start_date,
-            to_date=fiscal_year_doc.year_end_date), as_dict=True)
+        """,
+        {
+            'from_date': fiscal_year_doc.year_start_date,
+            'to_date': fiscal_year_doc.year_end_date,
+            'company': company
+        }, 
+        as_dict=True
+    )
             
     output = ";".join([
         "Buchungsdatum",

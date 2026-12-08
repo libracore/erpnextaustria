@@ -1,4 +1,4 @@
-# Copyright (c) 2013, libracore and contributors
+# Copyright (c) 2013-2026, libracore and contributors
 # For license information, please see license.txt
 
 from __future__ import unicode_literals
@@ -41,7 +41,7 @@ def get_columns(filters):
     })
     return columns
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def get_data(filters):
     if filters['quarter'] == "Q1":
         months = ['01', '02', '03']
@@ -52,7 +52,11 @@ def get_data(filters):
     elif filters['quarter'] == "Q4":
         months = ['10', '11', '12']
     
-    data = frappe.db.sql("""SELECT `account`, `is_deduction`, `deduction` FROM `tabKammerumlage Account` ORDER BY `account` ASC;""", as_dict=True)
+    data = frappe.db.sql("""
+        SELECT 
+            `account`, `is_deduction`, `deduction` 
+        FROM `tabKammerumlage Account` 
+        ORDER BY `account` ASC;""", as_dict=True)
     
     for d in range(0, len(data)):
         for m in range(0, len(months)):
@@ -61,16 +65,24 @@ def get_data(filters):
             else:
                 deduction = 1
             sql_query = """SELECT 
-                      {deduction} * IFNULL(SUM(`debit` - `credit`), 0) AS `amount`
+                      %(deduction)s * IFNULL(SUM(`debit` - `credit`), 0) AS `amount`
                     FROM `tabGL Entry`
                     LEFT JOIN `tabJournal Entry` ON `tabJournal Entry`.`name` = `tabGL Entry`.`voucher_no`
                     WHERE 
-                      `tabGL Entry`.`account` = "{account}"
-                      AND `tabGL Entry`.`company` = "{company}"
-                      AND `tabGL Entry`.`posting_date` LIKE "{year}-{month}-%"
+                      `tabGL Entry`.`account` = %(account)s
+                      AND `tabGL Entry`.`company` = %(company)s
+                      AND `tabGL Entry`.`posting_date` LIKE %(date)S
                       AND (`tabJournal Entry`.`is_opening` IS NULL OR `tabJournal Entry`.`is_opening` = "No")
-                    """.format(year=filters['year'], month=months[m], account=data[d]['account'], company=filters['company'], deduction=deduction)
-            value = frappe.db.sql(sql_query, as_dict=True)
+                    """
+            value = frappe.db.sql(sql_query, 
+                {
+                    'account': data[d]['account'], 
+                    'company': filters['company'], 
+                    'deduction': deduction,
+                    'date': "{year}-{month}-%".format(year=filters['year'], month=months[m])
+                },
+                as_dict=True
+            )
             data[d]["m{0}".format(m)] = value[0]['amount']
     
     # compute totals
