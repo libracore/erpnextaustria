@@ -62,7 +62,7 @@ def vat_request(uid, requester_uid=None, timeout=15):
 # Returns an XML-File for a Sales Invoice
 @frappe.whitelist(methods=["POST"])
 def create_ebinterface_xml(sinv, with_details=1):
-    if not frappe.has_permission("Sales Invoice", sinv, "read"):
+    if not frappe.has_permission("Sales Invoice", "read", sinv):
         frappe.throw( _("Not permitted"), frappe.PermissionError)
     if True: #try:
         # collect information

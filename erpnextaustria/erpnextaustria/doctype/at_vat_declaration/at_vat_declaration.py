@@ -246,7 +246,7 @@ def get_tax_rate(taxes_and_charges_template):
 
 @frappe.whitelist()
 def download_uva_pdf(uva):
-    if not frappe.has_permission("AT VAT Declaration", uva, "read"):
+    if not frappe.has_permission("AT VAT Declaration", "read", uva):
         frappe.throw( _("Not permitted"), frappe.PermissionError)
     doc = frappe.get_doc("AT VAT Declaration", uva)
     # generate content
